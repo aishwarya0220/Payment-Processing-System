@@ -53,13 +53,21 @@ router.post('/', async( req, res) => {
         })
 
         if(!paymentResponse.ok){
+
+            const failure: any = await paymentResponse.json().catch(() => ({}))
             
             await prisma.orders.update({
                 where: {id: newOrder.id},
                 data: {status: 'FAILED'}
             })
 
-            return res.status(400).json({error: 'Payment failed'})
+            // order_id/status/reason added so the frontend can show why it failed
+            return res.status(400).json({
+                error: 'Payment failed',
+                reason: failure.error,
+                order_id: newOrder.id,
+                status: 'FAILED'
+            })
         }
 
         const paymentData = await paymentResponse.json()

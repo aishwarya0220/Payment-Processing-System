@@ -68,3 +68,9 @@ Your logs showed:
 Time to start RabbitMQ: 16585 ms
 
 Therefore a startup grace period such as start_period: 20s is useful.
+
+# Demo UI
+
+A single static page in `frontend/index.html`, served by nginx at `http://localhost` once `docker compose up` is running. It has an order form, a live order timeline, a panel showing the events the notification consumer received, and a "Simulate payment failure" button (the mock gateway rejects amount `402` as declined and `502` as a timeout).
+
+The notification service exposes `GET /notification/events` (in-memory log of received events) so the UI can display them.

@@ -10,6 +10,14 @@ interface PaymentSucceededEvent {
     status: string
 }
 
+// In-memory log of the events this consumer received (read by GET /notification/events)
+export const receivedEvents: {
+    received_at: string
+    consumer: string
+    routing_key: string
+    payload: PaymentSucceededEvent
+}[] = []
+
 export async function startNotificationConsumer() {
     const channel = getRabbitMQChannel()
 
@@ -29,6 +37,14 @@ export async function startNotificationConsumer() {
                 console.log('Received payment.succeeded:', event)
 
                 await handlePaymentSucceeded(event)
+
+                receivedEvents.unshift({
+                    received_at: new Date().toISOString(),
+                    consumer: 'notification-service',
+                    routing_key: message.fields.routingKey,
+                    payload: event
+                })
+                receivedEvents.length = Math.min(receivedEvents.length, 50)
 
                 channel.ack(message)
 

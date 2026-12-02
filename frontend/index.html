@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payment Processing Demo</title>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --border: #e3e8ef;
+    --text: #1f2937;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --green: #16a34a;
+    --red: #dc2626;
+    --amber: #d97706;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.45;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 48px; }
+  h1 { margin: 0; font-size: 1.5rem; }
+  .sub { margin: 4px 0 24px; color: var(--muted); font-size: .95rem; }
+  .grid { display: grid; gap: 20px; grid-template-columns: 1fr 1.25fr; align-items: start; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .stack { display: grid; gap: 20px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .card h2 { margin: 0 0 4px; font-size: 1.05rem; }
+  .hint { margin: 0 0 14px; color: var(--muted); font-size: .85rem; }
+
+  label { display: block; font-size: .85rem; font-weight: 600; margin-bottom: 4px; }
+  input, select {
+    width: 100%; padding: 9px 11px; font: inherit;
+    border: 1px solid #cfd6e0; border-radius: 8px; background: #fff; color: inherit;
+  }
+  input:focus, select:focus { outline: 2px solid #bfdbfe; border-color: var(--accent); }
+  .field { margin-bottom: 14px; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer; border-radius: 8px;
+    padding: 10px 14px; border: 1px solid transparent;
+  }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  .primary { background: var(--accent); color: #fff; width: 100%; }
+  .primary:hover:not(:disabled) { background: #1d4ed8; }
+  .danger { background: #fff; color: var(--red); border-color: #fca5a5; white-space: nowrap; }
+  .danger:hover:not(:disabled) { background: #fef2f2; }
+  .divider { border-top: 1px dashed var(--border); margin: 18px 0 14px; }
+  .row { display: flex; gap: 8px; }
+  .row select { flex: 1; }
+  .error { color: var(--red); font-size: .85rem; margin: 0 0 12px; min-height: 1em; }
+
+  /* timeline */
+  .empty { color: var(--muted); font-size: .9rem; padding: 12px 0; }
+  .timeline { list-style: none; margin: 0; padding: 0; }
+  .step { position: relative; padding: 0 0 18px 34px; }
+  .step:last-child { padding-bottom: 0; }
+  .step::before { /* connector line */
+    content: ""; position: absolute; left: 10px; top: 22px; bottom: 0; width: 2px; background: var(--border);
+  }
+  .step:last-child::before { display: none; }
+  .dot {
+    position: absolute; left: 0; top: 1px; width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid #cbd5e1; background: #fff; display: grid; place-items: center;
+    font-size: 12px; font-weight: 700; color: #fff;
+  }
+  .step.done .dot { background: var(--green); border-color: var(--green); }
+  .step.fail .dot { background: var(--red); border-color: var(--red); }
+  .step.warn .dot { background: var(--amber); border-color: var(--amber); }
+  .step.skip .dot { background: #f1f5f9; border-color: #cbd5e1; color: #94a3b8; }
+  .step.active .dot { border-color: var(--accent); border-top-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .step-title { font-weight: 600; display: flex; justify-content: space-between; gap: 8px; }
+  .step.pending .step-title, .step.skip .step-title { color: var(--muted); }
+  .time { font-weight: 400; font-size: .78rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .step-desc { font-size: .85rem; color: var(--muted); }
+
+  .meta { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border);
+          font-size: .8rem; color: var(--muted); word-break: break-all; }
+  .meta code, td code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; font-size: .78rem; }
+  .check { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .check div { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: .78rem; color: var(--muted); }
+  .check b { display: block; color: var(--text); font-size: .9rem; margin-top: 2px; }
+  .ok { color: var(--green) !important; } .bad { color: var(--red) !important; } .wait { color: var(--amber) !important; }
+
+  /* events */
+  .tag { display: inline-block; font-size: .72rem; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+         background: #eff6ff; color: #1d4ed8; }
+  table { width: 100%; border-collapse: collapse; font-size: .82rem; }
+  th { text-align: left; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  td { padding: 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+  tr.mine td { background: #f0fdf4; }
+  .scroll { overflow-x: auto; max-height: 300px; overflow-y: auto; }
+  .conn { font-size: .8rem; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Payment Processing Demo</h1>
+  <p class="sub">Order → payment → outbox → RabbitMQ → notification consumer.</p>
+
+  <div class="grid">
+    <!-- LEFT: order form -->
+    <section class="card">
+      <h2>Place an order</h2>
+      <p class="hint">Sent to <code>POST /order</code> with a fresh <code>Idempotency-Key</code>.</p>
+
+      <form id="orderForm" novalidate>
+        <div class="field">
+          <label for="userId">Customer ID</label>
+          <input id="userId" value="user_123" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="amount">Amount</label>
+          <input id="amount" type="number" min="0.01" step="0.01" value="49.99">
+        </div>
+        <p id="formError" class="error" role="alert"></p>
+        <button id="placeBtn" class="primary" type="submit">Place order</button>
+      </form>
+
+      <div class="divider"></div>
+      <label for="failType">Reconciliation demo</label>
+      <p class="hint" style="margin-bottom:8px">The mock gateway rejects amount <code>402</code> (declined) and <code>502</code> (timeout).</p>
+      <div class="row">
+        <select id="failType">
+          <option value="402">Declined</option>
+          <option value="502">Timeout</option>
+        </select>
+        <button id="failBtn" class="danger" type="button">Simulate payment failure</button>
+      </div>
+    </section>
+
+    <!-- RIGHT: timeline + consumers -->
+    <div class="stack">
+      <section class="card">
+        <h2>Order timeline</h2>
+        <p class="hint">Updates live as the order moves through the system.</p>
+        <div id="timeline"></div>
+      </section>
+
+      <section class="card">
+        <h2>Notification consumer</h2>
+        <p class="hint">
+          <span class="tag">notification-service</span>
+          queue <code>notification.queue</code> · bound to <code>payment.succeeded</code>
+        </p>
+        <div id="events"></div>
+        <div id="conn" class="conn"></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clock = (d) => d.toLocaleTimeString([], { hour12: false }) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+const short = (id) => (id ? String(id).slice(0, 8) : '-');
+const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : 'key-' + Date.now() + '-' + Math.random().toString(16).slice(2));
+
+let run = null;        // the order currently shown in the timeline
+let events = [];       // what the notification consumer has received
+let eventsReachable = true;
+
+/* ---------- placing an order ---------- */
+async function placeOrder(userId, amount) {
+  const key = newKey();
+  const started = new Date();
+  run = {
+    key, userId, amount, started,
+    outcome: null,       // PAID | FAILED | UNKNOWN
+    reason: '', orderId: '', paymentId: '', gatewayRef: '',
+    resolvedAt: null, eventState: 'waiting', eventAt: null,
+  };
+  setBusy(true);
+  render();
+
+  try {
+    const res = await fetch('/order', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+      body: JSON.stringify({ user_id: userId, amount: String(amount) }),   // amount is a string in the DB
+    });
+    const body = await res.json().catch(() => ({}));
+    run.resolvedAt = new Date();
+
+    if (res.status === 201) {
+      run.outcome = 'PAID';
+      run.orderId = body.order?.id;
+      run.paymentId = body.payment?.payment_id;
+      run.gatewayRef = body.payment?.gateway_response;
+    } else if (res.status === 400 && body.status === 'FAILED') {
+      run.outcome = 'FAILED';
+      run.orderId = body.order_id;
+      run.reason = body.reason || body.error || 'Payment failed';
+      run.eventState = 'none';
+    } else {
+      // 500 etc: order service could not finish the flow, order is left PENDING_PAYMENT
+      run.outcome = 'UNKNOWN';
+      run.reason = body.error || ('Unexpected response (' + res.status + ')');
+      run.eventState = 'none';
+    }
+  } catch (err) {
+    run.resolvedAt = new Date();
+    run.outcome = 'UNKNOWN';
+    run.reason = 'Could not reach the order service';
+    run.eventState = 'none';
+  }
+  setBusy(false);
+  checkEventForRun();
+  render();
+}
+
+function setBusy(busy) {
+  $('placeBtn').disabled = busy;
+  $('failBtn').disabled = busy;
+  $('placeBtn').textContent = busy ? 'Processing...' : 'Place order';
+}
+
+$('orderForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const userId = $('userId').value.trim();
+  const amount = $('amount').value.trim();
+  if (!userId) return ($('formError').textContent = 'Please enter a customer ID.');
+  if (!amount || Number(amount) <= 0) return ($('formError').textContent = 'Please enter an amount greater than 0.');
+  $('formError').textContent = '';
+  placeOrder(userId, amount);
+});
+
+$('failBtn').addEventListener('click', () => {
+  const userId = $('userId').value.trim() || 'user_123';
+  $('formError').textContent = '';
+  placeOrder(userId, $('failType').value);
+});
+
+/* ---------- polling the notification consumer ---------- */
+async function pollEvents() {
+  try {
+    const res = await fetch('/notification/events', { cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status);
+    events = await res.json();
+    eventsReachable = true;
+  } catch {
+    eventsReachable = false;
+  }
+  checkEventForRun();
+  render();
+}
+
+function checkEventForRun() {
+  if (!run || run.outcome !== 'PAID' || run.eventState === 'received') return;
+  const hit = events.find((e) => e.payload?.order_id === run.orderId);
+  if (hit) {
+    run.eventState = 'received';
+    run.eventAt = new Date(hit.received_at);
+  } else if (Date.now() - run.resolvedAt.getTime() > 15000) {
+    run.eventState = 'late';
+  }
+}
+
+/* ---------- rendering ---------- */
+function step(state, icon, title, desc, time) {
+  return `<li class="step ${state}">
+    <span class="dot">${icon}</span>
+    <div class="step-title"><span>${title}</span><span class="time">${time ? clock(time) : ''}</span></div>
+    <div class="step-desc">${desc}</div>
+  </li>`;
+}
+
+function renderTimeline() {
+  if (!run) return '<div class="empty">No order yet. Place one to watch it move through the system.</div>';
+
+  const r = run;
+  const pending = !r.outcome;
+  const ms = r.resolvedAt ? r.resolvedAt - r.started : null;
+  const steps = [];
+
+  steps.push(step('done', '✓', 'Order created', 'Saved in the order database as <code>PENDING_PAYMENT</code>', r.started));
+
+  steps.push(pending
+    ? step('active', '', 'Payment pending', 'Order service is calling the payment service and the gateway...', null)
+    : step('done', '✓', 'Payment pending', `Gateway answered after ${ms} ms`, null));
+
+  if (pending) {
+    steps.push(step('pending', '', 'Paid or failed', 'Waiting for the payment result', null));
+  } else if (r.outcome === 'PAID') {
+    steps.push(step('done', '✓', 'Paid', `Order marked <code>PAID</code>${r.gatewayRef ? ' · ' + esc(r.gatewayRef) : ''}`, r.resolvedAt));
+  } else if (r.outcome === 'FAILED') {
+    steps.push(step('fail', '✕', 'Failed', `Order marked <code>FAILED</code> · ${esc(r.reason)}`, r.resolvedAt));
+  } else {
+    steps.push(step('warn', '!', 'Outcome unknown', `${esc(r.reason)}. Order stays <code>PENDING_PAYMENT</code> and needs reconciliation.`, r.resolvedAt));
+  }
+
+  if (pending) {
+    steps.push(step('pending', '', 'Event consumed', 'Only published after a successful payment', null));
+  } else if (r.outcome !== 'PAID') {
+    steps.push(step('skip', '–', 'No event published', 'Nothing was written to the outbox, so the consumer correctly received nothing', null));
+  } else if (r.eventState === 'received') {
+    steps.push(step('done', '✓', 'Event consumed', 'Outbox → RabbitMQ → notification-service received <code>payment.succeeded</code>', r.eventAt));
+  } else if (r.eventState === 'late') {
+    steps.push(step('warn', '!', 'Event not received', 'Payment succeeded but the consumer has not reported the event yet', null));
+  } else {
+    steps.push(step('active', '', 'Event pending', 'Outbox worker is publishing the event to RabbitMQ...', null));
+  }
+
+  // consistency row: order / payment / event should tell the same story
+  let order = '…', payment = '…', evt = '…', oc = 'wait', pc = 'wait', ec = 'wait';
+  if (r.outcome === 'PAID') { order = 'PAID'; payment = 'SUCCEEDED'; oc = pc = 'ok';
+    if (r.eventState === 'received') { evt = 'Received'; ec = 'ok'; } else if (r.eventState === 'late') { evt = 'Missing'; ec = 'bad'; } else { evt = 'Waiting'; } }
+  if (r.outcome === 'FAILED') { order = 'FAILED'; payment = 'FAILED'; evt = 'None (expected)'; oc = pc = 'bad'; ec = 'ok'; }
+  if (r.outcome === 'UNKNOWN') { order = 'PENDING_PAYMENT'; payment = 'Unknown'; evt = 'None'; oc = pc = 'wait'; ec = 'wait'; }
+
+  return `<ol class="timeline">${steps.join('')}</ol>
+    <div class="check">
+      <div>Order<b class="${oc}">${order}</b></div>
+      <div>Payment<b class="${pc}">${payment}</b></div>
+      <div>Event<b class="${ec}">${evt}</b></div>
+    </div>
+    <div class="meta">
+      Order <code>${esc(r.orderId || 'pending...')}</code><br>
+      Idempotency-Key <code>${esc(r.key)}</code><br>
+      Times are measured in your browser.
+    </div>`;
+}
+
+function renderEvents() {
+  if (!events.length) {
+    return '<div class="empty">No events received yet. A <code>payment.succeeded</code> event appears here after a successful payment.</div>';
+  }
+  const rows = events.map((e) => {
+    const p = e.payload || {};
+    const mine = run && run.orderId && p.order_id === run.orderId;
+    return `<tr class="${mine ? 'mine' : ''}">
+      <td>${clock(new Date(e.received_at))}</td>
+      <td><span class="tag">${esc(e.routing_key)}</span></td>
+      <td><code>${esc(short(p.order_id))}</code>${mine ? ' (this order)' : ''}</td>
+      <td>$${esc(p.amount)}</td>
+      <td>${esc(p.status)}</td>
+    </tr>`;
+  }).join('');
+  return `<div class="scroll"><table>
+    <thead><tr><th>Received</th><th>Event</th><th>Order</th><th>Amount</th><th>Status</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+
+function render() {
+  $('timeline').innerHTML = renderTimeline();
+  $('events').innerHTML = renderEvents();
+  $('conn').innerHTML = eventsReachable
+    ? '<span class="ok">● Connected</span> · refreshes every second'
+    : '<span class="bad">● Cannot reach the notification service</span>';
+}
+
+render();
+pollEvents();
+setInterval(pollEvents, 1000);
+</script>
+</body>
+</html>
