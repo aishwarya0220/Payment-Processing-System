@@ -25,6 +25,7 @@ services:
     image: redis:7
     container_name: redis-cache
     restart: unless-stopped
+    mem_limit: 128m
     ports:
       - "6379:6379"
 
@@ -35,6 +36,7 @@ services:
     image: rabbitmq:4.2-management
     container_name: rabbitmq
     restart: unless-stopped
+    mem_limit: 384m
 
     ports:
       - "5672:5672"
@@ -78,6 +80,7 @@ services:
     build: ./backend/services/order-service
     container_name: order-service
     restart: unless-stopped
+    mem_limit: 256m
 
     environment:
       - PORT=3001
@@ -95,6 +98,7 @@ services:
     build: ./backend/services/payment-service
     container_name: payment-service
     restart: unless-stopped
+    mem_limit: 256m
 
     environment:
       - PORT=3002
@@ -117,6 +121,7 @@ services:
     build: ./backend/services/notification-service
     container_name: notification-service
     restart: unless-stopped
+    mem_limit: 192m
 
     environment:
       - PORT=3003
