@@ -17,6 +17,7 @@ model Orders {
   user_id         String
   amount          String
   status          OrderStatus
+  idempotency_key  String?            @unique
   created_at      DateTime            @default(now())
   updated_at      DateTime            @updatedAt
 }

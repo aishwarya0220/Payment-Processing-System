@@ -20,11 +20,11 @@ router.post('/', async( req, res) => {
 
         const {user_id, amount} = req.body
 
-        const idempotencyKey = req.headers['idempotency-key']
-    
         if(!user_id || amount == undefined){
             return res.status(400).json('Missing required fields:"user_id" or "amount" ')
         }
+
+        const idempotencyKey = req.headers['idempotency-key']
 
         if(!idempotencyKey){
             return res.status(400).json('Missing "idempotency-key" header')
@@ -34,7 +34,8 @@ router.post('/', async( req, res) => {
             data: {
                 user_id,
                 amount,
-                status: 'PENDING_PAYMENT'
+                status: 'PENDING_PAYMENT',
+                idempotency_key: idempotencyKey
             }
         })
 

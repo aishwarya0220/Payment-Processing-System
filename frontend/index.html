@@ -50,6 +50,8 @@
   .primary:hover:not(:disabled) { background: #1d4ed8; }
   .danger { background: #fff; color: var(--red); border-color: #fca5a5; white-space: nowrap; }
   .danger:hover:not(:disabled) { background: #fef2f2; }
+  .secondary { background: #fff; color: var(--text); border-color: #cfd6e0; white-space: nowrap; }
+  .secondary:hover:not(:disabled) { background: #f8fafc; }
   .divider { border-top: 1px dashed var(--border); margin: 18px 0 14px; }
   .row { display: flex; gap: 8px; }
   .row select { flex: 1; }
@@ -119,6 +121,14 @@
           <label for="amount">Amount</label>
           <input id="amount" type="number" min="0.01" step="0.01" value="49.99">
         </div>
+        <div class="field">
+          <label for="idemKey">Idempotency-Key</label>
+          <div class="row">
+            <input id="idemKey" autocomplete="off" spellcheck="false">
+            <button id="newKeyBtn" class="secondary" type="button">New key</button>
+          </div>
+          <p class="hint" style="margin:6px 0 0">Sending the same key again replays the original payment instead of charging twice.</p>
+        </div>
         <p id="formError" class="error" role="alert"></p>
         <button id="placeBtn" class="primary" type="submit">Place order</button>
       </form>
@@ -166,16 +176,20 @@ const newKey = () => (crypto.randomUUID ? crypto.randomUUID() : 'key-' + Date.no
 let run = null;        // the order currently shown in the timeline
 let events = [];       // what the notification consumer has received
 let eventsReachable = true;
+const seen = {};       // idempotency key -> first payment/order seen for it
 
 /* ---------- placing an order ---------- */
-async function placeOrder(userId, amount) {
-  const key = newKey();
+async function placeOrder(userId, amount, keyOverride) {
+  // The key stays in the form after an order, so the same key can be sent again
+  const key = keyOverride || $('idemKey').value.trim() || newKey();
+  $('idemKey').value = key;
   const started = new Date();
   run = {
     key, userId, amount, started,
     outcome: null,       // PAID | FAILED | UNKNOWN
     reason: '', orderId: '', paymentId: '', gatewayRef: '',
     resolvedAt: null, eventState: 'waiting', eventAt: null,
+    replayed: false, newOrderForKey: false,
   };
   setBusy(true);
   render();
@@ -194,6 +208,16 @@ async function placeOrder(userId, amount) {
       run.orderId = body.order?.id;
       run.paymentId = body.payment?.payment_id;
       run.gatewayRef = body.payment?.gateway_response;
+
+      const first = seen[key];
+      if (!first) {
+        seen[key] = { paymentId: run.paymentId, orderId: run.orderId };
+      } else if (first.paymentId === run.paymentId) {
+        // payment service returned the original payment: nothing new was charged or published
+        run.replayed = true;
+        run.eventState = 'replay';
+        if (first.orderId !== run.orderId) run.newOrderForKey = true;
+      }
     } else if (res.status === 400 && body.status === 'FAILED') {
       run.outcome = 'FAILED';
       run.orderId = body.order_id;
@@ -235,7 +259,15 @@ $('orderForm').addEventListener('submit', (e) => {
 $('failBtn').addEventListener('click', () => {
   const userId = $('userId').value.trim() || 'user_123';
   $('formError').textContent = '';
-  placeOrder(userId, $('failType').value);
+  placeOrder(userId, $('failType').value, newKey());   // a fresh key, otherwise a cached success would be replayed
+});
+
+$('newKeyBtn').addEventListener('click', () => { $('idemKey').value = newKey(); });
+
+$('timeline').addEventListener('click', (e) => {
+  if (e.target.closest('[data-retry]') && run && !$('placeBtn').disabled) {
+    placeOrder(run.userId, run.amount, run.key);
+  }
 });
 
 /* ---------- polling the notification consumer ---------- */
@@ -253,7 +285,7 @@ async function pollEvents() {
 }
 
 function checkEventForRun() {
-  if (!run || run.outcome !== 'PAID' || run.eventState === 'received') return;
+  if (!run || run.outcome !== 'PAID' || run.eventState === 'received' || run.eventState === 'replay') return;
   const hit = events.find((e) => e.payload?.order_id === run.orderId);
   if (hit) {
     run.eventState = 'received';
@@ -289,7 +321,10 @@ function renderTimeline() {
   if (pending) {
     steps.push(step('pending', '', 'Paid or failed', 'Waiting for the payment result', null));
   } else if (r.outcome === 'PAID') {
-    steps.push(step('done', '✓', 'Paid', `Order marked <code>PAID</code>${r.gatewayRef ? ' · ' + esc(r.gatewayRef) : ''}`, r.resolvedAt));
+    steps.push(step('done', '✓', r.replayed ? 'Paid (replayed)' : 'Paid',
+      r.replayed
+        ? `Same key, same payment <code>${esc(short(r.paymentId))}</code>: the original payment was returned, no second charge`
+        : `Order marked <code>PAID</code>${r.gatewayRef ? ' · ' + esc(r.gatewayRef) : ''}`, r.resolvedAt));
   } else if (r.outcome === 'FAILED') {
     steps.push(step('fail', '✕', 'Failed', `Order marked <code>FAILED</code> · ${esc(r.reason)}`, r.resolvedAt));
   } else {
@@ -300,6 +335,8 @@ function renderTimeline() {
     steps.push(step('pending', '', 'Event consumed', 'Only published after a successful payment', null));
   } else if (r.outcome !== 'PAID') {
     steps.push(step('skip', '–', 'No event published', 'Nothing was written to the outbox, so the consumer correctly received nothing', null));
+  } else if (r.eventState === 'replay') {
+    steps.push(step('skip', '–', 'No new event published', 'The original payment was replayed, so nothing new was sent to RabbitMQ', null));
   } else if (r.eventState === 'received') {
     steps.push(step('done', '✓', 'Event consumed', 'Outbox → RabbitMQ → notification-service received <code>payment.succeeded</code>', r.eventAt));
   } else if (r.eventState === 'late') {
@@ -311,7 +348,8 @@ function renderTimeline() {
   // consistency row: order / payment / event should tell the same story
   let order = '…', payment = '…', evt = '…', oc = 'wait', pc = 'wait', ec = 'wait';
   if (r.outcome === 'PAID') { order = 'PAID'; payment = 'SUCCEEDED'; oc = pc = 'ok';
-    if (r.eventState === 'received') { evt = 'Received'; ec = 'ok'; } else if (r.eventState === 'late') { evt = 'Missing'; ec = 'bad'; } else { evt = 'Waiting'; } }
+    if (r.eventState === 'replay') { evt = 'None (expected)'; ec = 'ok'; }
+    else if (r.eventState === 'received') { evt = 'Received'; ec = 'ok'; } else if (r.eventState === 'late') { evt = 'Missing'; ec = 'bad'; } else { evt = 'Waiting'; } }
   if (r.outcome === 'FAILED') { order = 'FAILED'; payment = 'FAILED'; evt = 'None (expected)'; oc = pc = 'bad'; ec = 'ok'; }
   if (r.outcome === 'UNKNOWN') { order = 'PENDING_PAYMENT'; payment = 'Unknown'; evt = 'None'; oc = pc = 'wait'; ec = 'wait'; }
 
@@ -325,6 +363,8 @@ function renderTimeline() {
       Order <code>${esc(r.orderId || 'pending...')}</code><br>
       Idempotency-Key <code>${esc(r.key)}</code><br>
       Times are measured in your browser.
+      ${r.newOrderForKey ? '<div class="bad" style="margin-top:8px">Note: order-service created another order row for this key. Only payments are de-duplicated.</div>' : ''}
+      ${r.outcome ? '<div style="margin-top:10px"><button type="button" class="secondary" data-retry>Retry with same key</button></div>' : ''}
     </div>`;
 }
 
@@ -356,6 +396,7 @@ function render() {
     : '<span class="bad">● Cannot reach the notification service</span>';
 }
 
+$('idemKey').value = newKey();
 render();
 pollEvents();
 setInterval(pollEvents, 1000);
