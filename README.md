@@ -90,8 +90,7 @@ Node.js, Express, TypeScript, Prisma (PostgreSQL), Redis, RabbitMQ (topic exchan
 
 ## Known limitations and next steps
 
-- The order service creates a new order row for every request. It does not yet use the idempotency key, so repeated requests create extra orders even though only one payment exists. Fix: store the key on `Orders` and return the existing order for a repeated key.
+- No rate limiting, and the idempotency key format and length are not validated
 - The outbox worker gives at-least-once delivery, so consumers should be idempotent.
 - Failed payments are not recorded, and there is no reconciliation job for orders stuck in `PENDING_PAYMENT`.
 - Secrets are hardcoded for local development. Move them to environment variables before deploying.
-- Planned: deployment to AWS (EC2 with Docker Compose), tests, and a dead-letter queue for failed events.
